@@ -149,7 +149,18 @@ async function apiCall(url, opts, timeoutMs){
   }finally{ clearTimeout(timer); }
 }
 async function apiGet(p){ return apiCall(GAS_URL+'?'+new URLSearchParams(p), {}, 60000); }
-async function apiPost(b){ return apiCall(GAS_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(b)}, 90000); }
+// 登録・回答の送信。POSTの応答が遅い問題があるため、まずGET（payload付き）で送り、
+// GAS側が未対応（古い版）の場合だけ従来のPOSTで送り直す。内容が長すぎる場合は最初からPOST。
+async function apiPost(b){
+  const body=JSON.stringify(b);
+  const url=GAS_URL+'?'+new URLSearchParams({action:b.action||'', payload:body, _t:Date.now()});
+  if(url.length<=7000){
+    const r=await apiCall(url, {}, 120000);
+    const unsupported = r && r.ok===false && /不明なaction/.test(String(r.error||''));
+    if(!unsupported) return r;
+  }
+  return apiCall(GAS_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body}, 120000);
+}
 
 const urlKey = new URLSearchParams(location.search).get('key');
 const urlReq = new URLSearchParams(location.search).get('req');
