@@ -236,7 +236,7 @@ function headerHtml(showNew){
   const pend = genbaPendingCount();
   const delivPend = showNew ? pendingDeliveryGroups().length : 0;
   return `<header>
-    <div class="brand"><div class="logo">見</div><div><h1>見積もり管理</h1><div class="sub">石川プレート 購買</div></div></div>
+    <div class="brand"><div class="logo">見</div><div><h1>見積もり管理</h1><div class="sub">石川プレート 事務所用フォーム</div></div></div>
     ${showNew?`<div class="row" style="gap:8px;">
       <button class="btn btn-ghost" style="color:#b45309;border-color:#fcd34d;" onclick="openYoubouForm('jimusho')">要望を送る</button>
       <button class="btn btn-ghost" onclick="renderNyukaScan()">入荷消込</button>
