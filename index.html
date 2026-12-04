@@ -1746,10 +1746,10 @@ function renderSupplierBody(){
   }).join('');
 
   $('#sup-body').innerHTML = `
-    <h2 style="font-size:15px;margin-bottom:10px;">ご回答をお願いする依頼（${openReqs.length}件）</h2>
-    ${openReqs.length?'':'<div class="card sub">'+(norm(window._sq)?'該当する依頼はありません。':'現在、ご回答をお願いしている依頼はありません。')+'</div>'}
+    <h2 style="font-size:15px;margin-bottom:10px;">回答待ちの案件（${openReqs.length}件）</h2>
+    ${openReqs.length?'':'<div class="card sub">'+(norm(window._sq)?'該当する依頼はありません。':'現在、回答待ちの案件はありません。')+'</div>'}
     <div id="open-reqs"></div>
-    ${ordered.length?'<h2 style="font-size:15px;margin:22px 0 10px;">ご注文いただいた依頼（納入予定日のご登録）</h2>'+orderedHtml:''}
+    ${ordered.length?'<h2 style="font-size:15px;margin:22px 0 10px;">注文済案件<span style="font-size:13px;font-weight:600;color:#b45309;margin-left:8px;">※納入予定日を登録してください</span></h2>'+orderedHtml:''}
     ${done.length?`<div style="margin:22px 0 10px;">
       <button class="btn btn-ghost btn-sm" id="done-toggle-btn" onclick="toggleDoneList()">回答済み（${done.length}件）を表示</button>
     </div>`:''}
