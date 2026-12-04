@@ -135,8 +135,21 @@ function tantoDatalist(){
   return `<datalist id="tanto-dl">${tantoList().map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`;
 }
 
-async function apiGet(p){ return (await fetch(GAS_URL+'?'+new URLSearchParams(p))).json(); }
-async function apiPost(b){ return (await fetch(GAS_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(b)})).json(); }
+// 通信（タイムアウト・エラー時も必ず {ok:false,error} を返し、画面が「送信中」のまま止まらないようにする）
+async function apiCall(url, opts, timeoutMs){
+  const ctrl = new AbortController();
+  const timer = setTimeout(()=>ctrl.abort(), timeoutMs||90000);
+  try{
+    const res = await fetch(url, Object.assign({}, opts||{}, {signal:ctrl.signal}));
+    const text = await res.text();
+    try{ return JSON.parse(text); }
+    catch(e){ return {ok:false, error:'サーバーから正しい応答がありませんでした（時間をおいて再度お試しください）', raw:text.slice(0,200), netErr:true}; }
+  }catch(e){
+    return {ok:false, error:(e&&e.name==='AbortError')?'通信がタイムアウトしました':'通信エラーが発生しました', netErr:true};
+  }finally{ clearTimeout(timer); }
+}
+async function apiGet(p){ return apiCall(GAS_URL+'?'+new URLSearchParams(p), {}, 60000); }
+async function apiPost(b){ return apiCall(GAS_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(b)}, 90000); }
 
 const urlKey = new URLSearchParams(location.search).get('key');
 const urlReq = new URLSearchParams(location.search).get('req');
@@ -1638,12 +1651,16 @@ function toggleDoneList(){
   el.style.display = showing ? 'none' : 'block';
   btn.textContent = showing ? btn.textContent.replace('を隠す','を表示') : btn.textContent.replace('を表示','を隠す');
 }
+function uniqReqs(list){
+  const seen=new Set();
+  return (list||[]).filter(r=>{ const k=norm(r.req_id); if(seen.has(k)) return false; seen.add(k); return true; });
+}
 function renderSupplierBody(){
   const d=window._sup, S=SD();
-  const openReqs=d.requests.filter(r=>norm(r.status)==='open'&&!d.quotes.some(q=>norm(q.req_id)===norm(r.req_id))&&supMatch(r));
-  const done=d.requests.filter(r=>d.quotes.some(q=>norm(q.req_id)===norm(r.req_id))&&supMatch(r));
+  const openReqs=uniqReqs(d.requests.filter(r=>norm(r.status)==='open'&&!d.quotes.some(q=>norm(q.req_id)===norm(r.req_id))&&supMatch(r)));
+  const done=uniqReqs(d.requests.filter(r=>d.quotes.some(q=>norm(q.req_id)===norm(r.req_id))&&supMatch(r)));
   // 発注いただいた依頼（自社に発注記録があるもの）
-  const ordered=d.requests.filter(r=>S.hac(r.req_id).length&&supMatch(r));
+  const ordered=uniqReqs(d.requests.filter(r=>S.hac(r.req_id).length&&supMatch(r)));
 
   const orderedHtml = ordered.map(r=>{
     const myHac=S.hac(r.req_id);
@@ -1873,6 +1890,15 @@ async function sendQuote(reqId){
   const r=await apiPost({action:'submitQuote',key:window._sup.key,req_id:reqId,
     lines, note:a.note, valid_until:a.valid});
   if(!r.ok){
+    // 通信エラーの場合、実はサーバー側では保存できていることがあるため確認する
+    if(r.netErr){
+      const chk=await apiGet({action:'supplierView',key:window._sup.key});
+      if(chk.ok && (chk.quotes||[]).some(q=>norm(q.req_id)===norm(reqId))){
+        toast('回答を送信しました。ありがとうございました。');
+        supplierInit(window._sup.key);
+        return;
+      }
+    }
     toast('エラー: '+r.error);
     if(btn){ btn.disabled=false; btn.textContent='この内容で回答する'; }
     return;
