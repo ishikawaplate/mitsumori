@@ -238,6 +238,7 @@ function headerHtml(showNew){
   return `<header>
     <div class="brand"><div class="logo">見</div><div><h1>見積もり管理</h1><div class="sub">石川プレート 購買</div></div></div>
     ${showNew?`<div class="row" style="gap:8px;">
+      <button class="btn btn-ghost" style="color:#b45309;border-color:#fcd34d;" onclick="openYoubouForm('jimusho')">要望を送る</button>
       <button class="btn btn-ghost" onclick="renderNyukaScan()">入荷消込</button>
       <button class="btn btn-ghost" onclick="renderGenbaApproval()">現場発注承認${pend?' <span class="pill pill-urgent">'+pend+'</span>':''}</button>
       <button class="btn btn-ghost" onclick="renderDeliveryReminders()">納期督促${delivPend?' <span class="pill pill-urgent">'+delivPend+'</span>':''}</button>
@@ -968,7 +969,8 @@ function renderGenbaHome(){
   window._gitems=[emptyGItem()];
   window._gcat='resin'; window._geditingReqId=null;
   app.innerHTML = `
-    <header><div class="brand"><div class="logo">見</div><div><h1>現場発注</h1><div class="sub">石川プレート</div></div></div></header>
+    <header><div class="brand"><div class="logo">見</div><div><h1>現場発注</h1><div class="sub">石川プレート</div></div></div>
+      <button class="btn btn-ghost" style="color:#b45309;border-color:#fcd34d;" onclick="openYoubouForm('genba')">要望を送る</button></header>
     <div class="card">
       <h2 style="font-size:16px;margin-bottom:2px;">材料を発注する</h2>
       <div class="sub" style="margin-bottom:6px;">送信すると事務所の承認後に仕入れ先へ発注されます（発注先は事務所が選びます）。</div>
@@ -1917,6 +1919,88 @@ async function sendQuote(reqId){
   toast('回答を送信しました。ありがとうございました。');
   supplierInit(window._sup.key);
 }
+/* ============ システムへの要望（事務所・現場の共通） ============ */
+function openYoubouForm(source){
+  window._yb={source, images:[]};
+  let savedName=''; try{ savedName=localStorage.getItem('youbou_name')||''; }catch(e){}
+  const ov=document.createElement('div');
+  ov.id='yb-overlay';
+  ov.style.cssText='position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:90;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:30px 12px;';
+  ov.innerHTML=`<div class="card" style="max-width:560px;width:100%;margin:0;">
+    <h2 style="font-size:16px;margin-bottom:4px;">システムへの要望を送る</h2>
+    <div class="sub" style="margin-bottom:6px;">使いにくい点・直してほしい点・追加してほしい機能など、何でもお送りください。スクリーンショットを付けると伝わりやすくなります。</div>
+    <label>お名前 <span style="color:#dc2626;">必須</span></label>
+    <input id="yb-name" value="${esc(savedName)}" placeholder="例: 山口">
+    <label>要望の内容</label>
+    <textarea id="yb-content" rows="5" placeholder="例: 発注画面で、前回と同じ内容をコピーして申請できるようにしてほしい"></textarea>
+    <label>画像（任意・5枚まで）</label>
+    <div class="sub" style="margin-bottom:6px;">「画像を選ぶ」から追加するか、スクリーンショットを撮ってこの画面で Ctrl+V を押すと貼り付けられます。</div>
+    <input type="file" id="yb-file" accept="image/*" multiple style="display:none;">
+    <button class="btn btn-ghost btn-sm" onclick="document.getElementById('yb-file').click()">画像を選ぶ</button>
+    <div id="yb-thumbs" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"></div>
+    <div style="margin-top:18px;text-align:right;">
+      <button class="btn btn-ghost" onclick="closeYoubouForm()">キャンセル</button>
+      <button class="btn btn-primary" id="yb-send" onclick="submitYoubou()">送信する</button>
+    </div>
+  </div>`;
+  document.body.appendChild(ov);
+  document.getElementById('yb-file').addEventListener('change',e=>{ addYoubouFiles([...e.target.files]); e.target.value=''; });
+  window._ybPaste=e=>{
+    const files=[...(e.clipboardData&&e.clipboardData.items||[])].filter(it=>it.type.indexOf('image/')===0).map(it=>it.getAsFile()).filter(Boolean);
+    if(files.length){ e.preventDefault(); addYoubouFiles(files); }
+  };
+  document.addEventListener('paste',window._ybPaste);
+  document.getElementById(savedName?'yb-content':'yb-name').focus();
+}
+function closeYoubouForm(){
+  const ov=document.getElementById('yb-overlay'); if(ov) ov.remove();
+  if(window._ybPaste) document.removeEventListener('paste',window._ybPaste);
+}
+// 画像は長辺1600pxまで縮小してJPEGに変換（送信を軽くするため）
+function shrinkImage(file){
+  return new Promise((resolve,reject)=>{
+    const fr=new FileReader();
+    fr.onload=()=>{
+      const img=new Image();
+      img.onload=()=>{
+        const max=1600, sc=Math.min(1, max/Math.max(img.width,img.height));
+        const c=document.createElement('canvas'); c.width=Math.round(img.width*sc); c.height=Math.round(img.height*sc);
+        const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0,c.width,c.height);
+        resolve(c.toDataURL('image/jpeg',0.82));
+      };
+      img.onerror=reject; img.src=fr.result;
+    };
+    fr.onerror=reject; fr.readAsDataURL(file);
+  });
+}
+async function addYoubouFiles(files){
+  for(const f of files){
+    if(window._yb.images.length>=5){ toast('画像は5枚までです'); break; }
+    try{ window._yb.images.push(await shrinkImage(f)); }catch(e){ toast('画像を読み込めませんでした'); }
+  }
+  renderYoubouThumbs();
+}
+function renderYoubouThumbs(){
+  const el=document.getElementById('yb-thumbs'); if(!el) return;
+  el.innerHTML=window._yb.images.map((d,i)=>`<div style="position:relative;">
+    <img src="${d}" style="width:96px;height:72px;object-fit:cover;border:1px solid #e2e8f0;border-radius:6px;">
+    <button class="m-del" style="position:absolute;top:-6px;right:-4px;background:#fff;border-radius:99px;" onclick="window._yb.images.splice(${i},1);renderYoubouThumbs()">×</button>
+  </div>`).join('');
+}
+async function submitYoubou(){
+  const name=document.getElementById('yb-name').value.trim();
+  const content=document.getElementById('yb-content').value.trim();
+  if(!name){ toast('お名前を入力してください'); return; }
+  if(!content && !window._yb.images.length){ toast('要望の内容を入力してください'); return; }
+  const b=document.getElementById('yb-send'); if(b.disabled) return;
+  b.disabled=true; b.textContent='送信中...';
+  try{ localStorage.setItem('youbou_name',name); }catch(e){}
+  const r=await apiPost({action:'submitYoubou',pass:state.pass,name,content,source:window._yb.source,images:window._yb.images});
+  if(!r.ok){ toast('エラー: '+r.error); b.disabled=false; b.textContent='送信する'; return; }
+  closeYoubouForm();
+  toast('要望を送信しました。ありがとうございます！');
+}
+
 </script>
 </body>
 </html>
