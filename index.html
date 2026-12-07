@@ -152,7 +152,9 @@ async function apiGet(p){ return apiCall(GAS_URL+'?'+new URLSearchParams(p), {},
 // 登録・回答の送信。POSTの応答が遅い問題があるため、まずGET（payload付き）で送り、
 // GAS側が未対応（古い版）の場合だけ従来のPOSTで送り直す。内容が長すぎる場合は最初からPOST。
 async function apiPost(b){
-  const body=JSON.stringify(b);
+  // 送信ごとに固有の番号を付ける（通信の再送で同じ内容が二重登録されるのをサーバー側で防ぐ）
+  const rid=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
+  const body=JSON.stringify(Object.assign({_rid:rid},b));
   const url=GAS_URL+'?'+new URLSearchParams({action:b.action||'', payload:body, _t:Date.now()});
   if(url.length<=7000){
     const r=await apiCall(url, {}, 120000);
