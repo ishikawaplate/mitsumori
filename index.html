@@ -170,9 +170,16 @@ const urlGenba = new URLSearchParams(location.search).get('genba');
 if (urlKey) supplierInit(urlKey); else if (urlGenba) genbaInit(); else ordererInit();
 
 /* ============ 発注側 ============ */
+// プレハブ（石川プレートハブ）でログイン済みなら、その通行証で入る（2026-12-09追加）
+function hubToken(){
+  try{ const t=sessionStorage.getItem('plateHubToken')||''; return /^[0-9a-f-]{20,100}$/i.test(t)?t:''; }catch(e){ return ''; }
+}
+const HUB_EXPIRED_MSG='プレハブのログインの有効期限が切れました。パスコードを入力するか、プレハブからもう一度開いてください。';
 function ordererInit(){
   const saved = sessionStorage.getItem('aimi_pass');
-  if(saved){ state.pass=saved; loadAllThenOpen(); } else renderLogin();
+  if(saved){ state.pass=saved; loadAllThenOpen(); }
+  else if(hubToken()){ state.pass='hub:'+hubToken(); state.viaHub=true; loadAllThenOpen(); }
+  else renderLogin();
 }
 async function loadAllThenOpen(){
   app.innerHTML='<div class="loading">読み込み中...</div>';
@@ -182,6 +189,7 @@ async function loadAllThenOpen(){
   openInitialView();
 }
 function renderLogin(msg){
+  if(state.viaHub){ state.viaHub=false; msg=HUB_EXPIRED_MSG; }
   app.innerHTML = `
     <header><div class="brand"><div class="logo">見</div><div><h1>見積もり管理</h1><div class="sub">石川プレート</div></div></div></header>
     <div class="card" style="max-width:400px;margin:40px auto;">
@@ -919,7 +927,9 @@ function renderScanLog(){
 /* ============ 現場発注（タブレット用の簡易窓口） ============ */
 function genbaInit(){
   const saved = sessionStorage.getItem('aimi_pass_genba');
-  if(saved){ state.pass=saved; loadGenbaThenOpen(); } else renderGenbaLogin();
+  if(saved){ state.pass=saved; loadGenbaThenOpen(); }
+  else if(hubToken()){ state.pass='hub:'+hubToken(); state.viaHub=true; loadGenbaThenOpen(); }
+  else renderGenbaLogin();
 }
 async function loadGenbaThenOpen(){
   app.innerHTML='<div class="loading">読み込み中...</div>';
@@ -929,6 +939,7 @@ async function loadGenbaThenOpen(){
   renderGenbaHome();
 }
 function renderGenbaLogin(msg){
+  if(state.viaHub){ state.viaHub=false; msg=HUB_EXPIRED_MSG; }
   app.innerHTML = `
     <header><div class="brand"><div class="logo">見</div><div><h1>現場発注</h1><div class="sub">石川プレート</div></div></div></header>
     <div class="card" style="max-width:400px;margin:40px auto;">
